@@ -16,13 +16,11 @@
 #include "zcl_diagnostic.h"
 #include "zcl_general.h"
 #include "zcl_ms.h"
-#include "zcl_se.h"
+//#include "zcl_se.h"
 #include "zcl_electrical_measurement.h"
 
 #include "bdb.h"
 #include "bdb_interface.h"
-//#include "bdb_touchlink.h"
-//#include "bdb_touchlink_target.h"
 
 #include "gp_interface.h"
 
@@ -60,7 +58,7 @@
 /*********************************************************************
  * TYPEDEFS
  */
-
+ 
 /*********************************************************************
  * GLOBAL VARIABLES
  */
@@ -69,7 +67,7 @@ uint16  OldDeviceModel = DEV_MERCURY_1PH;
 
 uint8 SeqNum = 0;
 //afAddrType_t inderect_DstAddr = {.addrMode = (afAddrMode_t)Addr16Bit, .endPoint = 1, .addr.shortAddr = 0};
-
+  
 /*********************************************************************
  * GLOBAL FUNCTIONS
  */
@@ -271,56 +269,7 @@ static void zclApp_ReadMercury_1ph(void)
       break;
     }
     zclApp_CurrentValues = CurrentValues;
-  
-//    bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE);
-    zclReportCmd_t *pReportCmd;
-//    const uint8 NUM_ATTRIBUTES = 9;
-
-    pReportCmd = osal_mem_alloc(sizeof(zclReportCmd_t) + (9 * sizeof(zclReport_t)));
-    if (pReportCmd != NULL) {
-     pReportCmd->numAttr = 9;
-
-     pReportCmd->attrList[0].attrID = ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE;
-     pReportCmd->attrList[0].dataType = ZCL_UINT16;
-     pReportCmd->attrList[0].attrData = (void *)(zclApp_CurrentValues.Voltage[0]); 
-     
-     pReportCmd->attrList[1].attrID = ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT;
-     pReportCmd->attrList[1].dataType = ZCL_UINT16;
-     pReportCmd->attrList[1].attrData = (void *)(zclApp_CurrentValues.Current[0]); 
-     
-     pReportCmd->attrList[2].attrID = ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER;
-     pReportCmd->attrList[2].dataType = ZCL_INT16;
-     pReportCmd->attrList[2].attrData = (void *)(zclApp_CurrentValues.Power[0]); 
-     
-     pReportCmd->attrList[3].attrID = ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE_PH_B;
-     pReportCmd->attrList[3].dataType = ZCL_UINT16;
-     pReportCmd->attrList[3].attrData = (void *)(zclApp_CurrentValues.Voltage[1]); 
-     
-     pReportCmd->attrList[4].attrID = ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT_PH_B;
-     pReportCmd->attrList[4].dataType = ZCL_UINT16;
-     pReportCmd->attrList[4].attrData = (void *)(zclApp_CurrentValues.Current[1]); 
-     
-     pReportCmd->attrList[5].attrID = ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER_PH_B;
-     pReportCmd->attrList[5].dataType = ZCL_INT16;
-     pReportCmd->attrList[5].attrData = (void *)(zclApp_CurrentValues.Power[1]); 
-     
-     pReportCmd->attrList[6].attrID = ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE_PH_C;
-     pReportCmd->attrList[6].dataType = ZCL_UINT16;
-     pReportCmd->attrList[6].attrData = (void *)(zclApp_CurrentValues.Voltage[0]); 
-     
-     pReportCmd->attrList[7].attrID = ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT_PH_C;
-     pReportCmd->attrList[7].dataType = ZCL_UINT16;
-     pReportCmd->attrList[7].attrData = (void *)(zclApp_CurrentValues.Current[0]); 
-     
-     pReportCmd->attrList[8].attrID = ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER_PH_C;
-     pReportCmd->attrList[8].dataType = ZCL_INT16;
-     pReportCmd->attrList[8].attrData = (void *)(zclApp_CurrentValues.Power[0]); 
-     
-     
-//     zcl_SendReportCmd(zclApp_FirstEP.EndPoint, &inderect_DstAddr, ELECTRICAL, pReportCmd, ZCL_FRAME_SERVER_CLIENT_DIR, true, SeqNum++);
-    }
-    osal_mem_free(pReportCmd); 
-
+    bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE);
     break;
   case 2:
     (*mercury_1ph->RequestMeasure)(zclApp_Config.DeviceAddress, 0x27);
@@ -336,7 +285,7 @@ static void zclApp_ReadMercury_1ph(void)
     zclApp_CurrentValues.Energy[3] = CurrentValues.Energy[3];
     zclApp_CurrentValues.Energy[4] = CurrentValues.Energy[4];
     zclApp_CurrentValues.Energy[0] = CurrentValues.Energy[1] + CurrentValues.Energy[2] + CurrentValues.Energy[3] + CurrentValues.Energy[4];
-//    bdb_RepChangedAttrValue(SECOND_ENDPOINT, SE_METERING, ATTRID_SE_METERING_CURR_TIER1_SUMM_DLVD);
+    bdb_RepChangedAttrValue(SECOND_ENDPOINT, SE_METERING, ATTRID_SE_METERING_CURR_TIER1_SUMM_DLVD);
     break;
   case 4:
     temp = readTemperature();
@@ -347,7 +296,7 @@ static void zclApp_ReadMercury_1ph(void)
       zclApp_Temperature = temp;
       LREP("ReadDS18B20 t=%d\r\n", zclApp_Temperature);
     }
- //   bdb_RepChangedAttrValue(FIRST_ENDPOINT, TEMP, ATTRID_MS_TEMPERATURE_MEASURED_VALUE);
+    bdb_RepChangedAttrValue(FIRST_ENDPOINT, TEMP, ATTRID_MS_TEMPERATURE_MEASURED_VALUE);
     break;
   default:
     HalLedSet(HAL_LED_1, HAL_LED_MODE_OFF);
@@ -428,61 +377,6 @@ static void zclApp_ReadMercury_3ph(void)
     LREP("Power 2 = %d\r\n", zclApp_CurrentValues.Power[1]);
     LREP("Power 3 = %d\r\n", zclApp_CurrentValues.Power[2]);
 
-/*    zclReportCmd_t *pReportCmd;
-//    const uint8 NUM_ATTRIBUTES = 9;
-
-    afAddrType_t *dstAddr;  
-    dstAddr = (afAddrType_t *)osal_mem_alloc( sizeof(afAddrType_t));
-    dstAddr->addr.shortAddr = 0;
-    dstAddr->addrMode = afAddr16Bit;
-    dstAddr->endPoint = FIRST_ENDPOINT;
-    
-    pReportCmd = osal_mem_alloc(sizeof(zclReportCmd_t) + (9 * sizeof(zclReport_t)));
-    if (pReportCmd != NULL) {
-     pReportCmd->numAttr = 9;
-
-     pReportCmd->attrList[0].attrID = ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE;
-     pReportCmd->attrList[0].dataType = ZCL_UINT16;
-     pReportCmd->attrList[0].attrData = (void *)(zclApp_CurrentValues.Voltage[0]); 
-     
-     pReportCmd->attrList[1].attrID = ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT;
-     pReportCmd->attrList[1].dataType = ZCL_UINT16;
-     pReportCmd->attrList[1].attrData = (void *)(zclApp_CurrentValues.Current[0]); 
-     
-     pReportCmd->attrList[2].attrID = ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER;
-     pReportCmd->attrList[2].dataType = ZCL_INT16;
-     pReportCmd->attrList[2].attrData = (void *)(zclApp_CurrentValues.Power[0]); 
-     
-     pReportCmd->attrList[3].attrID = ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE_PH_B;
-     pReportCmd->attrList[3].dataType = ZCL_UINT16;
-     pReportCmd->attrList[3].attrData = (void *)(zclApp_CurrentValues.Voltage[1]); 
-     
-     pReportCmd->attrList[4].attrID = ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT_PH_B;
-     pReportCmd->attrList[4].dataType = ZCL_UINT16;
-     pReportCmd->attrList[4].attrData = (void *)(zclApp_CurrentValues.Current[1]); 
-     
-     pReportCmd->attrList[5].attrID = ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER_PH_B;
-     pReportCmd->attrList[5].dataType = ZCL_INT16;
-     pReportCmd->attrList[5].attrData = (void *)(zclApp_CurrentValues.Power[1]); 
-     
-     pReportCmd->attrList[6].attrID = ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE_PH_C;
-     pReportCmd->attrList[6].dataType = ZCL_UINT16;
-     pReportCmd->attrList[6].attrData = (void *)(zclApp_CurrentValues.Voltage[0]); 
-     
-     pReportCmd->attrList[7].attrID = ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT_PH_C;
-     pReportCmd->attrList[7].dataType = ZCL_UINT16;
-     pReportCmd->attrList[7].attrData = (void *)(zclApp_CurrentValues.Current[0]); 
-     
-     pReportCmd->attrList[8].attrID = ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER_PH_C;
-     pReportCmd->attrList[8].dataType = ZCL_INT16;
-     pReportCmd->attrList[8].attrData = (void *)(zclApp_CurrentValues.Power[0]); 
-     
-     
-     zcl_SendReportCmd(1, dstAddr, ELECTRICAL, pReportCmd, ZCL_FRAME_SERVER_CLIENT_DIR, true, SeqNum++);
-    }
-    osal_mem_free(pReportCmd); 
-    osal_mem_free(dstAddr);  
-*/    
     bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER);
     break;
   case 8:
@@ -636,46 +530,6 @@ static void zclApp_SetDeviceModel(uint8 DeviceModel) {
   zclApp_Config.CurrentMultiplier = 1;
   zclApp_Config.PowerMultiplier   = 1;
   zclApp_Config.EnergyMultiplier  = 1;
-  /*
-  pReportCmd = osal_mem_alloc(sizeof(zclReportCmd_t) + (6 * sizeof(zclReport_t)));
-
-  afAddrType_t *dstAddr;  
-  dstAddr = (afAddrType_t *)osal_mem_alloc( sizeof(afAddrType_t));
-  dstAddr->addr.shortAddr = 0;
-  dstAddr->addrMode = afAddr16Bit;
-  dstAddr->endPoint = FIRST_ENDPOINT;
-
-  if (pReportCmd != NULL) {
-    pReportCmd->numAttr = 6;
-    pReportCmd->attrList[0].attrID = ATTRID_ELECTRICAL_MEASUREMENT_AC_VOLTAGE_DIVISOR;
-    pReportCmd->attrList[0].dataType = ZCL_UINT16;
-    pReportCmd->attrList[0].attrData = (void *)(&zclApp_Config.VoltageDivisor);
-
-    pReportCmd->attrList[0].attrID = ATTRID_ELECTRICAL_MEASUREMENT_AC_CURRENT_DIVISOR;
-    pReportCmd->attrList[0].dataType = ZCL_UINT16;
-    pReportCmd->attrList[0].attrData = (void *)(&zclApp_Config.CurrentDivisor);
-
-    pReportCmd->attrList[0].attrID = ATTRID_ELECTRICAL_MEASUREMENT_AC_POWER_DIVISOR;
-    pReportCmd->attrList[0].dataType = ZCL_UINT16;
-    pReportCmd->attrList[0].attrData = (void *)(&zclApp_Config.PowerDivisor);
-
-    pReportCmd->attrList[0].attrID = ATTRID_ELECTRICAL_MEASUREMENT_AC_VOLTAGE_MULTIPLIER;
-    pReportCmd->attrList[0].dataType = ZCL_UINT16;
-    pReportCmd->attrList[0].attrData = (void *)(&zclApp_Config.VoltageMultiplier);
-
-    pReportCmd->attrList[0].attrID = ATTRID_ELECTRICAL_MEASUREMENT_AC_CURRENT_MULTIPLIER;
-    pReportCmd->attrList[0].dataType = ZCL_UINT16;
-    pReportCmd->attrList[0].attrData = (void *)(&zclApp_Config.CurrentMultiplier);
-
-    pReportCmd->attrList[0].attrID = ATTRID_ELECTRICAL_MEASUREMENT_AC_POWER_MULTIPLIER;
-    pReportCmd->attrList[0].dataType = ZCL_UINT16;
-    pReportCmd->attrList[0].attrData = (void *)(&zclApp_Config.PowerMultiplier);
-
-    zcl_SendReportCmd(FIRST_ENDPOINT, dstAddr, ELECTRICAL, pReportCmd, ZCL_FRAME_SERVER_CLIENT_DIR, true, SeqNum++);
-  }
-  osal_mem_free(pReportCmd);
-  osal_mem_free(dstAddr);  
-*/
 }
 
 #if defined (OTA_CLIENT) && (OTA_CLIENT == TRUE)
@@ -697,15 +551,9 @@ static void zclApp_ProcessOTAMsgs( zclOTA_CallbackMsg_t* pMsg )
   case ZCL_OTA_START_CALLBACK:
     if (pMsg->hdr.status == ZSuccess)
     {
-      XNV_SPI_BEGIN();
-      XNV_SPI_TX(0xAB);
-      XNV_SPI_TX(0x00);
-      XNV_SPI_TX(0x00);
-      XNV_SPI_END();
       // Speed up the poll rate
       RxOnIdle = TRUE;
       ZMacSetReq( ZMacRxOnIdle, &RxOnIdle );
-//      NLME_SetPollRate( 2000 );
       NLME_SetPollRate( 300 );
     }
     break;

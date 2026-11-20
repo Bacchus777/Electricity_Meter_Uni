@@ -7031,7 +7031,7 @@
                 </option>
                 <option>
                     <name>General Xdata Stack Size</name>
-                    <state>0x500</state>
+                    <state>0x400</state>
                 </option>
                 <option>
                     <name>General Ext Stack Size</name>
@@ -7614,7 +7614,7 @@
             <archiveVersion>1</archiveVersion>
             <data>
                 <prebuild>Python.exe "$PROJ_DIR$\..\ver.py"</prebuild>
-                <postbuild>$PROJ_DIR$\..\firmwares\combine.bat "$CONFIG_NAME$"</postbuild>
+                <postbuild>$PROJ_DIR$\..\firmwares\combine.bat $CONFIG_NAME$</postbuild>
             </data>
         </settings>
         <settings>
@@ -8058,7 +8058,7 @@
             <name>$PROJ_DIR$\..\..\..\..\..\Components\stack\bdb\bdb_touchlink.c</name>
         </file>
         <file>
-            <name>$PROJ_DIR$\..\..\..\..\..\Components\stack\bdb\bdb_touchLink.h</name>
+            <name>$PROJ_DIR$\..\..\..\..\..\Components\stack\bdb\bdb_touchlink.h</name>
         </file>
         <file>
             <name>$PROJ_DIR$\..\..\..\..\..\Components\stack\bdb\bdb_touchlink_target.c</name>

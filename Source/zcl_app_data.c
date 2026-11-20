@@ -7,7 +7,7 @@
 #include "zcl_general.h"
 #include "zcl_ha.h"
 #include "zcl_ms.h"
-#include "zcl_se.h"
+//#include "zcl_se.h"
 #include "zcl_electrical_measurement.h"
 
 #include "zcl_app.h"

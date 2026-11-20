@@ -46,13 +46,14 @@
 #error "Board type must be defined"
 #endif
 
-#define INT_HEAP_LEN 1900
+#define INT_HEAP_LEN 2160
  
 #if defined(HAL_BOARD_TARGET)
     #define HAL_KEY_P2_INPUT_PINS BV(0)
     #define MERCURY_PORT HAL_UART_PORT_0
     #define HAL_UART_DMA 1
     #define HAL_UART_ISR 2
+//    #define INT_HEAP_LEN (2256 - 0xE)
 #elif defined(HAL_BOARD_CHDTECH_DEV)
     #define HAL_UART_DMA 1
     #define HAL_UART_ISR 2
