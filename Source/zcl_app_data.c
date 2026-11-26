@@ -68,6 +68,7 @@ const uint8 zclApp_PowerSource = POWER_SOURCE_MAINS_1_PHASE;
 
 application_config_t zclApp_Config = {
     .DeviceAddress      = DEFAULT_DeviceAddress,
+    .DevicePassword     = DEFAULT_DevicePassword,
     .MeasurementPeriod  = DEFAULT_MeasurementPeriod,
     .DeviceModel        = DEFAULT_DeviceModel,
     .VoltageDivisor     = DEFAULT_VoltageDivisor,
@@ -187,6 +188,7 @@ SimpleDescriptionFormat_t zclApp_SecondEP = {
 
 void zclApp_ResetAttributesToDefaultValues(void) {
     zclApp_Config.DeviceAddress     = DEFAULT_DeviceAddress;
+    zclApp_Config.DevicePassword    = DEFAULT_DevicePassword;
     zclApp_Config.MeasurementPeriod = DEFAULT_MeasurementPeriod;
     zclApp_Config.DeviceModel       = DEFAULT_DeviceModel;
     zclApp_Config.VoltageDivisor    = DEFAULT_VoltageDivisor;

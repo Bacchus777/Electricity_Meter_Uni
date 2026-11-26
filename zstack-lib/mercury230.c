@@ -5,10 +5,6 @@
 #include "hal_led.h"
 #include "hal_uart.h"
 
-#ifndef MERCURY_PORT
-#define MERCURY_PORT HAL_UART_PORT_1
-#endif
-
 #define MERCURY230_CV_RESPONSE_LENGTH 15
 #define MERCURY230_E_RESPONSE_LENGTH 19
 #define MERCURY230_READY_RESPONSE_LENGTH 4
@@ -28,12 +24,12 @@ static uint16 MODBUS_CRC16( const unsigned char *buf, unsigned int len );
 extern zclMercury_3ph_t mercury_3ph_dev = {&Mercury230_StartStopData, &Mercury230_CheckReady, &Mercury230_RequestMeasure, &Mercury230_ReadCurrentValues, &Mercury230_ReadEnergy};
 
 
-
+ 
 static void Mercury230_StartStopData(uint8 serial_num, uint8 cmd)
 {
   if (cmd == 1) {
     uint8 readMercury[11]  = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-  
+   
     readMercury[0] = serial_num;
     readMercury[1] = cmd; 
     readMercury[2] = 0x01; // уровень доступа
@@ -49,7 +45,7 @@ static void Mercury230_StartStopData(uint8 serial_num, uint8 cmd)
     readMercury[9] = crc & 0xFF;
     readMercury[10] = (crc>>8) & 0xFF;
 
-    HalUARTWrite(MERCURY_PORT, readMercury, sizeof(readMercury) / sizeof(readMercury[0])); 
+    HalUARTWrite(METER_PORT, readMercury, sizeof(readMercury) / sizeof(readMercury[0])); 
     
     LREP("Mercury sent: ");
     for (int i = 0; (i < sizeof(readMercury) / sizeof(readMercury[0])); i++) 
@@ -69,7 +65,7 @@ static void Mercury230_StartStopData(uint8 serial_num, uint8 cmd)
     readMercury[2] = crc & 0xFF;
     readMercury[3] = (crc>>8) & 0xFF;
 
-    HalUARTWrite(MERCURY_PORT, readMercury, sizeof(readMercury) / sizeof(readMercury[0])); 
+    HalUARTWrite(METER_PORT, readMercury, sizeof(readMercury) / sizeof(readMercury[0])); 
     
     LREP("Mercury sent: ");
     for (int i = 0; (i < sizeof(readMercury) / sizeof(readMercury[0])); i++) 
@@ -86,7 +82,7 @@ static bool Mercury230_CheckReady()
 {
   uint8 response[MERCURY230_READY_RESPONSE_LENGTH] = {0x00, 0x00, 0x00, 0x00};
 
-  HalUARTRead(MERCURY_PORT, (uint8 *)&response, sizeof(response) / sizeof(response[0]));
+  HalUARTRead(METER_PORT, (uint8 *)&response, sizeof(response) / sizeof(response[0]));
 
   LREP("Mercury received: ");
   for (int i = 0; i <= MERCURY230_READY_RESPONSE_LENGTH - 1; i++) 
@@ -103,12 +99,12 @@ static bool Mercury230_CheckReady()
   
   if (response[MERCURY230_READY_RESPONSE_LENGTH - 2] != (crc & 0xFF) || response[MERCURY230_READY_RESPONSE_LENGTH - 1] != ((crc>>8) & 0xFF)) {
     LREPMaster("Invalid response\r\n");
-    HalUARTRead(MERCURY_PORT, (uint8 *)&response, sizeof(response) / sizeof(response[0]));
+    HalUARTRead(METER_PORT, (uint8 *)&response, sizeof(response) / sizeof(response[0]));
     return FALSE;
   }
   else if (response[1] != 0) {
     LREPMaster("Data error\r\n");
-    HalUARTRead(MERCURY_PORT, (uint8 *)&response, sizeof(response) / sizeof(response[0]));
+    HalUARTRead(METER_PORT, (uint8 *)&response, sizeof(response) / sizeof(response[0]));
     return FALSE;
   }
   
@@ -136,7 +132,7 @@ void Mercury230_RequestMeasure(uint32 serial_num, uint8 cmd)
   readMercury[4] = crc & 0xFF;
   readMercury[5] = (crc>>8) & 0xFF;
 
-  HalUARTWrite(MERCURY_PORT, readMercury, sizeof(readMercury) / sizeof(readMercury[0])); 
+  HalUARTWrite(METER_PORT, readMercury, sizeof(readMercury) / sizeof(readMercury[0])); 
   
   LREP("Mercury sent: ");
   for (int i = 0; (i < sizeof(readMercury) / sizeof(readMercury[0])); i++) 
@@ -162,7 +158,7 @@ current_values_t Mercury230_ReadCurrentValues(uint8 cmd)
   
   uint8 response[MERCURY230_CV_RESPONSE_LENGTH] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
   
-  HalUARTRead(MERCURY_PORT, (uint8 *)&response, sizeof(response) / sizeof(response[0]));
+  HalUARTRead(METER_PORT, (uint8 *)&response, sizeof(response) / sizeof(response[0]));
 
   LREP("Mercury received: ");
   for (int i = 0; i <= MERCURY230_CV_RESPONSE_LENGTH - 1; i++) 
@@ -189,7 +185,7 @@ current_values_t Mercury230_ReadCurrentValues(uint8 cmd)
   
   if (response[length - 2] != (crc & 0xFF) || response[length - 1] != ((crc>>8) & 0xFF)) {
     LREPMaster("Invalid response\r\n");
-    HalUARTRead(MERCURY_PORT, (uint8 *)&response, sizeof(response) / sizeof(response[0]));
+    HalUARTRead(METER_PORT, (uint8 *)&response, sizeof(response) / sizeof(response[0]));
     return result;
   }
 
@@ -217,7 +213,7 @@ current_values_t Mercury230_ReadEnergy(uint8 cmd)
   current_values_t result = {.Energy = {METER_INVALID_RESPONSE, METER_INVALID_RESPONSE, METER_INVALID_RESPONSE, METER_INVALID_RESPONSE, METER_INVALID_RESPONSE, METER_INVALID_RESPONSE}};
   
   uint8 response[MERCURY230_E_RESPONSE_LENGTH] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-  HalUARTRead(MERCURY_PORT, (uint8 *)&response, sizeof(response) / sizeof(response[0]));
+  HalUARTRead(METER_PORT, (uint8 *)&response, sizeof(response) / sizeof(response[0]));
 
   LREP("Mercury received: ");
   for (int i = 0; i <= MERCURY230_E_RESPONSE_LENGTH - 1; i++) 
@@ -234,7 +230,7 @@ current_values_t Mercury230_ReadEnergy(uint8 cmd)
   
   if (response[MERCURY230_E_RESPONSE_LENGTH - 2] != (crc & 0xFF) || response[MERCURY230_E_RESPONSE_LENGTH - 1] != ((crc>>8) & 0xFF)) {
     LREPMaster("Invalid response\r\n");
-    HalUARTRead(MERCURY_PORT, (uint8 *)&response, sizeof(response) / sizeof(response[0]));
+    HalUARTRead(METER_PORT, (uint8 *)&response, sizeof(response) / sizeof(response[0]));
     return result;
   }
 

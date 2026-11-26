@@ -756,7 +756,7 @@
             <archiveVersion>1</archiveVersion>
             <data>
                 <prebuild>Python.exe "$PROJ_DIR$\..\ver.py"</prebuild>
-                <postbuild></postbuild>
+                <postbuild>$PROJ_DIR$\..\firmwares\combine.bat $CONFIG_NAME$</postbuild>
             </data>
         </settings>
         <settings>
@@ -8703,6 +8703,12 @@
             <name>$PROJ_DIR$\..\zstack-lib\hal_key.h</name>
         </file>
         <file>
+            <name>$PROJ_DIR$\..\zstack-lib\kaskad_1_mt.c</name>
+        </file>
+        <file>
+            <name>$PROJ_DIR$\..\zstack-lib\kaskad_1_mt.h</name>
+        </file>
+        <file>
             <name>$PROJ_DIR$\..\zstack-lib\mercury200.c</name>
         </file>
         <file>
@@ -8713,6 +8719,12 @@
         </file>
         <file>
             <name>$PROJ_DIR$\..\zstack-lib\mercury230.h</name>
+        </file>
+        <file>
+            <name>$PROJ_DIR$\..\zstack-lib\mercury_spodes.c</name>
+        </file>
+        <file>
+            <name>$PROJ_DIR$\..\zstack-lib\mercury_spodes.h</name>
         </file>
     </group>
 </project>

@@ -25,7 +25,7 @@
 #define OTA_HA
 #define OTA_MANUFACTURER_ID                           0x0777
 #define OTA_TYPE_ID                                   0x1234
-#define OTA_HDR_VERSION                               0x134FF39
+//#define OTA_HDR_VERSION                               0x134FF39
 
 #define HAL_BUZZER FALSE
 #define HAL_KEY TRUE
@@ -46,18 +46,22 @@
 #error "Board type must be defined"
 #endif
 
-#define INT_HEAP_LEN 2160
+/* OSAL heap lives in XDATA (MAXMEMHEAP = INT_HEAP_LEN, OnBoard.h).
+ * Reduced from 2160: XDATA_Z already reaches 0x1E01 in CHDTECH_DEV, so the
+ * initialized-data segment XDATA_I no longer fits. 2060 is the value used
+ * earlier for the DO_DEBUG_UART build. */
+#define INT_HEAP_LEN 2060
  
 #if defined(HAL_BOARD_TARGET)
     #define HAL_KEY_P2_INPUT_PINS BV(0)
-    #define MERCURY_PORT HAL_UART_PORT_0
+    #define METER_PORT HAL_UART_PORT_0
     #define HAL_UART_DMA 1
     #define HAL_UART_ISR 2
 //    #define INT_HEAP_LEN (2256 - 0xE)
 #elif defined(HAL_BOARD_CHDTECH_DEV)
     #define HAL_UART_DMA 1
     #define HAL_UART_ISR 2
-    #define MERCURY_PORT  HAL_UART_PORT_1
+    #define METER_PORT  HAL_UART_PORT_1
     #define HAL_KEY_P0_INPUT_PINS BV(1)
     #define DO_DEBUG_UART
 #endif

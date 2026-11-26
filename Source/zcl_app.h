@@ -75,15 +75,18 @@ extern "C" {
 #define REQ_ENERGY_T2 0x02
 #define REQ_ENERGY_T3 0x03
 #define REQ_ENERGY_T4 0x04
-
+  
 /*********************************************************************
  * TYPEDEFS
  */
   typedef enum {
-    DEV_MERCURY_1PH,  //   200, 206
-    DEV_MERCURY_3PH,  // ????????  230, 236, 234
-    DEV_KASCAD_1,     // ?????? 1-??
-    DEV_NEVA_313,     // ???? 313
+    DEV_MERCURY_1PH,  //   Меркурий 1 фаза 
+    DEV_MERCURY_3PH,  // Меркурий 3 фазы
+    DEV_KASCAD_1,     // Каскад 1-МТ
+    DEV_MERCURY_1PH_SPODES,  // Меркурий 1 фаза (СПОДЭС)
+    DEV_MERCURY_3PH_SPODES, // Меркурий 3 фазы (СПОДЭС)
+    DEV_NEVA_1PH,     //  НЕВА 113
+    DEV_NEVA_3PH,     // НЕВА 313
 } device_model_t;
 
 typedef struct {
