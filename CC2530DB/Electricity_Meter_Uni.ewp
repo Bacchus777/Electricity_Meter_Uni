@@ -8726,5 +8726,11 @@
         <file>
             <name>$PROJ_DIR$\..\zstack-lib\mercury_spodes.h</name>
         </file>
+        <file>
+            <name>$PROJ_DIR$\..\zstack-lib\neva_mt.c</name>
+        </file>
+        <file>
+            <name>$PROJ_DIR$\..\zstack-lib\neva_mt.h</name>
+        </file>
     </group>
 </project>

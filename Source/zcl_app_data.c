@@ -109,17 +109,17 @@ CONST zclAttrRec_t zclApp_Attrs_FirstEP[] = {
     {BASIC, {ATTRID_BASIC_SW_BUILD_ID,                                  ZCL_DATATYPE_CHAR_STR,  R,  (void *)zclApp_DateCode}},
     {BASIC, {ATTRID_CLUSTER_REVISION,                                   ZCL_UINT16,             R,  (void *)&zclApp_clusterRevision_all}},
 
-    {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE,            ZCL_UINT16,             RR,  (void *)&zclApp_CurrentValues.Voltage[0]}},
-    {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT,            ZCL_UINT16,             RR, (void *)&zclApp_CurrentValues.Current[0]}},
-    {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER,           ZCL_INT16,              RR, (void *)&zclApp_CurrentValues.Power[0]}},
+    {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE,            ZCL_UINT16,             R,  (void *)&zclApp_CurrentValues.Voltage[0]}},
+    {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT,            ZCL_UINT16,             R, (void *)&zclApp_CurrentValues.Current[0]}},
+    {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER,           ZCL_INT16,              R, (void *)&zclApp_CurrentValues.Power[0]}},
 
-    {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE_PH_B,       ZCL_UINT16,             RR, (void *)&zclApp_CurrentValues.Voltage[1]}},
-    {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT_PH_B,       ZCL_UINT16,             RR, (void *)&zclApp_CurrentValues.Current[1]}},
-    {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER_PH_B,      ZCL_INT16,              RR, (void *)&zclApp_CurrentValues.Power[1]}},
+    {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE_PH_B,       ZCL_UINT16,             R, (void *)&zclApp_CurrentValues.Voltage[1]}},
+    {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT_PH_B,       ZCL_UINT16,             R, (void *)&zclApp_CurrentValues.Current[1]}},
+    {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER_PH_B,      ZCL_INT16,              R, (void *)&zclApp_CurrentValues.Power[1]}},
 
-    {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE_PH_C,       ZCL_UINT16,             RR, (void *)&zclApp_CurrentValues.Voltage[2]}},
-    {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT_PH_C,       ZCL_UINT16,             RR, (void *)&zclApp_CurrentValues.Current[2]}},
-    {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER_PH_C,      ZCL_INT16,              RR, (void *)&zclApp_CurrentValues.Power[2]}},
+    {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE_PH_C,       ZCL_UINT16,             R, (void *)&zclApp_CurrentValues.Voltage[2]}},
+    {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT_PH_C,       ZCL_UINT16,             R, (void *)&zclApp_CurrentValues.Current[2]}},
+    {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER_PH_C,      ZCL_INT16,              R, (void *)&zclApp_CurrentValues.Power[2]}},
 
     {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_NEUTRAL_CURRENT,        ZCL_UINT16,             R, (void *)&zclApp_CurrentValues.NeutralCurrent}},
 
@@ -130,7 +130,7 @@ CONST zclAttrRec_t zclApp_Attrs_FirstEP[] = {
     {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_AC_CURRENT_MULTIPLIER,  ZCL_UINT16,             R,  (void *)&zclApp_Config.CurrentMultiplier}},
     {ELECTRICAL, {ATTRID_ELECTRICAL_MEASUREMENT_AC_POWER_MULTIPLIER,    ZCL_UINT16,             R,  (void *)&zclApp_Config.PowerMultiplier}},
 
-    {TEMP, {ATTRID_MS_TEMPERATURE_MEASURED_VALUE,                       ZCL_INT16,              RR, (void *)&zclApp_Temperature}},
+    {TEMP, {ATTRID_MS_TEMPERATURE_MEASURED_VALUE,                       ZCL_INT16,              R, (void *)&zclApp_Temperature}},
 };
 
 uint8 CONST zclApp_AttrsCount_FirstEP = (sizeof(zclApp_Attrs_FirstEP) / sizeof(zclApp_Attrs_FirstEP[0]));
@@ -153,12 +153,12 @@ SimpleDescriptionFormat_t zclApp_FirstEP = {
 
 CONST zclAttrRec_t zclApp_Attrs_SecondEP[] = {
  
-    {SE_METERING, {ATTRID_SE_METERING_CURR_TIER5_SUMM_DLVD, ZCL_UINT48, RR, (void *)&zclApp_CurrentValues.Energy[5]}},
-    {SE_METERING, {ATTRID_SE_METERING_CURR_SUMM_DLVD,       ZCL_UINT48, RR, (void *)&zclApp_CurrentValues.Energy[0]}},
-    {SE_METERING, {ATTRID_SE_METERING_CURR_TIER1_SUMM_DLVD, ZCL_UINT48, RR, (void *)&zclApp_CurrentValues.Energy[1]}},
-    {SE_METERING, {ATTRID_SE_METERING_CURR_TIER2_SUMM_DLVD, ZCL_UINT48, RR, (void *)&zclApp_CurrentValues.Energy[2]}},
-    {SE_METERING, {ATTRID_SE_METERING_CURR_TIER3_SUMM_DLVD, ZCL_UINT48, RR, (void *)&zclApp_CurrentValues.Energy[3]}},
-    {SE_METERING, {ATTRID_SE_METERING_CURR_TIER4_SUMM_DLVD, ZCL_UINT48, RR, (void *)&zclApp_CurrentValues.Energy[4]}},
+    {SE_METERING, {ATTRID_SE_METERING_CURR_TIER5_SUMM_DLVD, ZCL_UINT48, R, (void *)&zclApp_CurrentValues.Energy[5]}},
+    {SE_METERING, {ATTRID_SE_METERING_CURR_SUMM_DLVD,       ZCL_UINT48, R, (void *)&zclApp_CurrentValues.Energy[0]}},
+    {SE_METERING, {ATTRID_SE_METERING_CURR_TIER1_SUMM_DLVD, ZCL_UINT48, R, (void *)&zclApp_CurrentValues.Energy[1]}},
+    {SE_METERING, {ATTRID_SE_METERING_CURR_TIER2_SUMM_DLVD, ZCL_UINT48, R, (void *)&zclApp_CurrentValues.Energy[2]}},
+    {SE_METERING, {ATTRID_SE_METERING_CURR_TIER3_SUMM_DLVD, ZCL_UINT48, R, (void *)&zclApp_CurrentValues.Energy[3]}},
+    {SE_METERING, {ATTRID_SE_METERING_CURR_TIER4_SUMM_DLVD, ZCL_UINT48, R, (void *)&zclApp_CurrentValues.Energy[4]}},
   
     {SE_METERING, {ZCL_ATTRID_CUSTOM_DEVICE_ADDRESS,        ZCL_UINT32, RW, (void *)&zclApp_Config.DeviceAddress}},
     {SE_METERING, {ZCL_ATTRID_CUSTOM_DEVICE_TYPE,           ZCL_ENUM8,  RW, (void *)&zclApp_Config.DeviceModel}},

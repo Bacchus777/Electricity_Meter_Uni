@@ -19,7 +19,14 @@
 
 #define DISABLE_GREENPOWER_BASIC_PROXY
 #define BDB_FINDING_BINDING_CAPABILITY_ENABLED 1
-#define BDB_REPORTING TRUE
+/* BDB_REPORTING is intentionally NOT defined: reporting is sent directly from
+ * zclApp_SendCluster() in zcl_app.c. The bdb path needs a binding
+ * (AddrNotPresent), keeps its intervals in NV and holds ~40 bytes of heap per
+ * attribute marked RR - about a third of the OSAL heap here, which made
+ * AF_DataRequest fail with ZMemError (0x10).
+ * Note: the bdb guards are #ifdef, so defining it as FALSE would still compile
+ * the module without initialising it. Keep it undefined.
+ * ZCL_REPORTING_DEVICE must stay: zcl_SendReportCmd() is compiled inside it. */
 
 #define OTA_CLIENT TRUE
 #define OTA_HA

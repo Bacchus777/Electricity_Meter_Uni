@@ -21,6 +21,8 @@
 
 #include "bdb.h"
 #include "bdb_interface.h"
+#include "BindingTable.h"
+#include "AddrMgr.h"
 
 #include "gp_interface.h"
 
@@ -41,6 +43,7 @@
 #include "mercury230.h"
 #include "kaskad_1_mt.h"
 #include "mercury_spodes.h"
+#include "neva_mt.h"
 #include "utils.h"
 #include "version.h"
 
@@ -107,6 +110,16 @@ static void zclApp_ReadMercury_3ph(void);
 static void zclApp_ReadKaskad1MT(void);
 static void zclApp_ReadMercurySpodes(void);
 
+static void zclApp_ReadNeva(void);
+
+static void zclApp_PublishValues(const current_values_t *values, const char *tag);
+
+/* Creates the local bindings to the coordinator, a prerequisite of reporting */
+static void zclApp_EnsureBindings(void);
+
+/* Sends ZCL Report Attributes of one cluster to the coordinator directly */
+static void zclApp_SendCluster(uint16 cluster);
+
 static void zclApp_HandleKeys(byte portAndAction, byte keyCode);
 
 static void zclApp_InitMeterUart(uint16 baudrate);
@@ -143,6 +156,9 @@ void zclApp_Init(byte task_id) {
     zclGeneral_RegisterCmdCallbacks(zclApp_SecondEP.EndPoint, &zclApp_CmdCallbacks);
     zcl_registerAttrList(zclApp_SecondEP.EndPoint, zclApp_AttrsCount_SecondEP, zclApp_Attrs_SecondEP);
     zcl_registerReadWriteCB(zclApp_SecondEP.EndPoint, NULL, zclApp_ReadWriteAuthCB);
+
+    /* Reporting is sent directly from zclApp_SendCluster(): BDB_REPORTING is
+     * disabled in preinclude.h, so no default records are added here. */
 
     zcl_registerForMsg(zclApp_TaskID);
 
@@ -243,6 +259,10 @@ uint16 zclApp_event_loop(uint8 task_id, uint16 events) {
 
 static void zclApp_ReadMeter(void) 
 {
+  /* reporting needs a binding to the coordinator, create it once we are on a
+   * network (see zclApp_EnsureBindings) */
+  zclApp_EnsureBindings();
+
   switch (zclApp_Config.DeviceModel){
   case DEV_MERCURY_1PH:
     zclApp_ReadMercury_1ph();
@@ -256,6 +276,10 @@ static void zclApp_ReadMeter(void)
   case DEV_MERCURY_1PH_SPODES:
   case DEV_MERCURY_3PH_SPODES:
     zclApp_ReadMercurySpodes();
+    break;
+  case DEV_NEVA_1PH:
+  case DEV_NEVA_3PH:
+    zclApp_ReadNeva();
     break;
   default:
     break;
@@ -285,7 +309,7 @@ static void zclApp_ReadMercury_1ph(void)
       break;
     }
     zclApp_CurrentValues = CurrentValues;
-    bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE);
+    zclApp_SendCluster(ELECTRICAL);
     break;
   case 2:
     (*mercury_1ph->RequestMeasure)(zclApp_Config.DeviceAddress, 0x27);
@@ -301,7 +325,7 @@ static void zclApp_ReadMercury_1ph(void)
     zclApp_CurrentValues.Energy[3] = CurrentValues.Energy[3];
     zclApp_CurrentValues.Energy[4] = CurrentValues.Energy[4];
     zclApp_CurrentValues.Energy[0] = CurrentValues.Energy[1] + CurrentValues.Energy[2] + CurrentValues.Energy[3] + CurrentValues.Energy[4];
-    bdb_RepChangedAttrValue(SECOND_ENDPOINT, SE_METERING, ATTRID_SE_METERING_CURR_TIER1_SUMM_DLVD);
+    zclApp_SendCluster(SE_METERING);
     break;
   case 4:
     temp = readTemperature();
@@ -312,7 +336,7 @@ static void zclApp_ReadMercury_1ph(void)
       zclApp_Temperature = temp;
       LREP("ReadDS18B20 t=%d\r\n", zclApp_Temperature);
     }
-    bdb_RepChangedAttrValue(FIRST_ENDPOINT, TEMP, ATTRID_MS_TEMPERATURE_MEASURED_VALUE);
+    zclApp_SendCluster(TEMP);
     break;
   default:
     HalLedSet(HAL_LED_1, HAL_LED_MODE_OFF);
@@ -393,7 +417,7 @@ static void zclApp_ReadMercury_3ph(void)
     LREP("Power 2 = %d\r\n", zclApp_CurrentValues.Power[1]);
     LREP("Power 3 = %d\r\n", zclApp_CurrentValues.Power[2]);
 
-    bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER);
+    zclApp_SendCluster(ELECTRICAL);
     break;
   case 8:
     (*mercury_3ph->RequestMeasure)(zclApp_Config.DeviceAddress, REQ_ENERGY_T1);
@@ -449,7 +473,7 @@ static void zclApp_ReadMercury_3ph(void)
     }
     zclApp_CurrentValues.Energy[0] = zclApp_CurrentValues.Energy[1] + zclApp_CurrentValues.Energy[2] + zclApp_CurrentValues.Energy[3] + zclApp_CurrentValues.Energy[4];
     LREP("Energy SUM = %x\r\n", zclApp_CurrentValues.Energy[0]);
-    bdb_RepChangedAttrValue(SECOND_ENDPOINT, SE_METERING, ATTRID_SE_METERING_CURR_SUMM_DLVD);
+    zclApp_SendCluster(SE_METERING);
     break;
   case 16:
     (*mercury_3ph->StartStopData)(zclApp_Config.DeviceAddress, 0x02);
@@ -469,7 +493,7 @@ static void zclApp_ReadMercury_3ph(void)
       zclApp_Temperature = temp;
       LREP("ReadDS18B20 t=%d\r\n", zclApp_Temperature);
     }
-//    bdb_RepChangedAttrValue(FIRST_ENDPOINT, TEMP, ATTRID_MS_TEMPERATURE_MEASURED_VALUE);
+//    zclApp_SendCluster(TEMP);
     break;
   default:
     HalLedSet(HAL_LED_1, HAL_LED_MODE_OFF);
@@ -532,8 +556,7 @@ static void zclApp_ReadKaskad1MT(void)
     zclApp_CurrentValues.Energy[0] = CurrentValues.Energy[0];
     zclApp_Config.EnergyDivisor = (*kaskad->GetEnergyDivisor)();
     LREP("Kaskad energy sum = %ld\r\n", zclApp_CurrentValues.Energy[0]);
-    bdb_RepChangedAttrValue(SECOND_ENDPOINT, SE_METERING, ATTRID_SE_METERING_CURR_TIER1_SUMM_DLVD);
-    bdb_RepChangedAttrValue(SECOND_ENDPOINT, SE_METERING, ATTRID_SE_METERING_CURR_SUMM_DLVD);
+    zclApp_SendCluster(SE_METERING);
     break;
   case 6:
     (*kaskad->Request)(zclApp_Config.DeviceAddress, (protocolVersion == KASKAD_PROTO_VERSION_3) ? KASKAD_CMD_INSTANT_VALUES : KASKAD_CMD_VOLTAGE);
@@ -551,10 +574,9 @@ static void zclApp_ReadKaskad1MT(void)
       zclApp_CurrentValues.Power[0] = CurrentValues.Power[0];
       LREP("Kaskad current = %d\r\n", zclApp_CurrentValues.Current[0]);
       LREP("Kaskad power = %d\r\n", zclApp_CurrentValues.Power[0]);
-      bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT);
-      bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER);
     }
-    bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE);
+    /* one send covers all three attributes of the cluster */
+    zclApp_SendCluster(ELECTRICAL);
     break;
   case 8:
     if (protocolVersion == KASKAD_PROTO_VERSION_3) {
@@ -571,7 +593,7 @@ static void zclApp_ReadKaskad1MT(void)
     }
     zclApp_CurrentValues.Power[0] = CurrentValues.Power[0];
     LREP("Kaskad power = %d\r\n", zclApp_CurrentValues.Power[0]);
-    bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER);
+    zclApp_SendCluster(ELECTRICAL);
     break;
   case 10:
     if (protocolVersion == KASKAD_PROTO_VERSION_3) {
@@ -588,7 +610,7 @@ static void zclApp_ReadKaskad1MT(void)
     } 
     zclApp_CurrentValues.Current[0] = CurrentValues.Current[0];
     LREP("Kaskad current = %d\r\n", zclApp_CurrentValues.Current[0]);
-    bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT);
+    zclApp_SendCluster(ELECTRICAL);
     break;
   case 12:
     temp = readTemperature();
@@ -599,7 +621,7 @@ static void zclApp_ReadKaskad1MT(void)
       zclApp_Temperature = temp;
       LREP("ReadDS18B20 t=%d\r\n", zclApp_Temperature);
     }
-    bdb_RepChangedAttrValue(FIRST_ENDPOINT, TEMP, ATTRID_MS_TEMPERATURE_MEASURED_VALUE);
+    zclApp_SendCluster(TEMP);
     break;
   default:
     HalLedSet(HAL_LED_1, HAL_LED_MODE_OFF);
@@ -611,15 +633,322 @@ static void zclApp_ReadKaskad1MT(void)
 }
 
 
+/* Working buffer of the staged readers (SPODES, Neva). Both need it to live
+ * between timer calls, and both use it at different times, so one buffer is
+ * shared: XDATA is exhausted and 44 bytes per driver do not fit. */
+static current_values_t zclApp_ReadValues;
+
+
+/* Reporting sends with addrMode = AddrNotPresent, i.e. the destination is
+ * resolved through the LOCAL binding table. Without an entry nothing is
+ * transmitted, and bdb_RepChangedAttrValue() silently returns ZSuccess: the
+ * sniffer then shows no data frames at all.
+ * The coordinator does not always create the binding (it may have bound
+ * before the endpoint/cluster existed, or never bind at all), so the device
+ * creates it itself once it is on a network.
+ * bindAddEntry accepts only AddrGroup and Addr64Bit, so the coordinator's
+ * IEEE address is looked up by its network address 0x0000. */
+static void zclApp_EnsureBindings(void)
+{
+  static bool done = FALSE;
+  zAddrType_t dst;
+  uint8 extAddr[Z_EXTADDR_LEN];
+  uint16 cluster;
+  uint8 i;
+
+  if (done) {
+    return;
+  }
+  if ((devState != DEV_END_DEVICE) && (devState != DEV_ROUTER) &&
+      (devState != DEV_ZB_COORD)) {
+    return;                            /* not on a network yet */
+  }
+
+  for (i = 0; i < 3; i++) {
+    switch (i) {
+    case 0:  cluster = ELECTRICAL;    break;
+    case 1:  cluster = SE_METERING;   break;
+    default: cluster = TEMP;          break;
+    }
+    /* EP1 owns ELECTRICAL and TEMP, EP2 owns SE_METERING */
+    {
+      uint8 ep = (cluster == SE_METERING) ? SECOND_ENDPOINT : FIRST_ENDPOINT;
+
+      if (bindFind(ep, cluster, 0) == NULL) {
+        if (!AddrMgrExtAddrLookup(0x0000, extAddr)) {
+          return;                      /* coordinator address unknown */
+        }
+        dst.addrMode = Addr64Bit;
+        osal_cpyExtAddr(dst.addr.extAddr, extAddr);
+        /* endpoint 1 is the coordinator's ZCL endpoint used by zigbee2mqtt */
+        if (bindAddEntry(ep, &dst, 1, 1, &cluster) == NULL) {
+          LREP("bind add failed ep=%d cl=%X\r\n", ep, cluster);
+        } else {
+          LREP("bind added ep=%d cl=%X\r\n", ep, cluster);
+        }
+      }
+    }
+  }
+
+  done = TRUE;
+  LREP("bindings=%d\r\n", bindNumOfEntries());
+}
+
+/* Writes a 48-bit value little-endian: the meter value is a uint32, the two
+ * high bytes are zero. The staging buffer is required because
+ * zclSerializeData() copies six bytes from the attribute pointer, and
+ * Energy[] is a uint32 array - reporting it directly would read two bytes of
+ * the next element. */
+static uint8 *zclApp_PutU48(uint8 *p, uint32 value)
+{
+  *p++ = (uint8)(value & 0xFF);
+  *p++ = (uint8)((value >> 8) & 0xFF);
+  *p++ = (uint8)((value >> 16) & 0xFF);
+  *p++ = (uint8)((value >> 24) & 0xFF);
+  *p++ = 0;
+  *p++ = 0;
+
+  return p;
+}
+
+
+/* A three-phase meter reports voltage, current and power for B and C too.
+ * This is decided by the configured model, not by the values, so a
+ * single-phase meter never publishes phantom phases with zeros. */
+static bool zclApp_IsThreePhase(void)
+{
+  uint8 model = zclApp_Config.DeviceModel;
+
+  return (model == DEV_MERCURY_3PH) ||
+         (model == DEV_MERCURY_3PH_SPODES) ||
+         (model == DEV_NEVA_3PH);
+}
+
+
+/* Sends one Report Attributes command with the current attribute values of a
+ * cluster to the coordinator.
+ *
+ * This replaces the bdb reporting path entirely:
+ *  - bdb transmits with AddrNotPresent (binding table), needs the HASBINDING
+ *    flag and keeps its intervals in NV; a cluster with a stored max interval
+ *    of REPORTOFF never reports, and a rejected Configure Reporting leaves the
+ *    device silent;
+ *  - bdb keeps ~40 bytes of heap per attribute marked RR (config record +
+ *    live value + list item). With 16 such attributes that is about a third of
+ *    the 2060-byte OSAL heap, and AF then fails with ZMemError (0x10) while
+ *    sending.
+ * A report addressed to 0x0000 needs none of that. The payload is a plain
+ * list of records (attrID, dataType, value) - no attribute-count byte, which
+ * is what zigbee-herdsman parses (foundation/report: do {...} while(isMore())).
+ *
+ * The command buffer is local: it lives only for the call, and XDATA is full. */
+static void zclApp_SendCluster(uint16 cluster)
+{
+  /* 10 records for a three-phase ELECTRICAL cluster (U, I, P for A, B, C and
+   * the neutral current), 5 for SE_METERING, 1 for TEMP. A local buffer: it
+   * lives only for this call and XDATA is full. */
+  uint8 cmdbuf[sizeof(zclReportCmd_t) + 10 * sizeof(zclReport_t)];
+  uint8 e48[5][6];
+  zclReportCmd_t *cmd = (zclReportCmd_t *)cmdbuf;
+  afAddrType_t dst;
+  uint8 n = 0;
+
+  dst.addrMode = afAddr16Bit;           /* the coordinator */
+  dst.addr.shortAddr = 0x0000;
+  dst.endPoint = 1;                     /* zigbee2mqtt ZCL endpoint */
+  dst.panId = _NIB.nwkPanId;
+
+  if (cluster == ELECTRICAL) {
+    cmd->attrList[n].attrID = ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE;
+    cmd->attrList[n].dataType = ZCL_UINT16;
+    cmd->attrList[n].attrData = (uint8 *)&zclApp_CurrentValues.Voltage[0];
+    n++;
+    cmd->attrList[n].attrID = ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT;
+    cmd->attrList[n].dataType = ZCL_UINT16;
+    cmd->attrList[n].attrData = (uint8 *)&zclApp_CurrentValues.Current[0];
+    n++;
+    cmd->attrList[n].attrID = ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER;
+    cmd->attrList[n].dataType = ZCL_INT16;
+    cmd->attrList[n].attrData = (uint8 *)&zclApp_CurrentValues.Power[0];
+    n++;
+
+    if (zclApp_IsThreePhase()) {
+      cmd->attrList[n].attrID = ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE_PH_B;
+      cmd->attrList[n].dataType = ZCL_UINT16;
+      cmd->attrList[n].attrData = (uint8 *)&zclApp_CurrentValues.Voltage[1];
+      n++;
+      cmd->attrList[n].attrID = ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT_PH_B;
+      cmd->attrList[n].dataType = ZCL_UINT16;
+      cmd->attrList[n].attrData = (uint8 *)&zclApp_CurrentValues.Current[1];
+      n++;
+      cmd->attrList[n].attrID = ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER_PH_B;
+      cmd->attrList[n].dataType = ZCL_INT16;
+      cmd->attrList[n].attrData = (uint8 *)&zclApp_CurrentValues.Power[1];
+      n++;
+      cmd->attrList[n].attrID = ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE_PH_C;
+      cmd->attrList[n].dataType = ZCL_UINT16;
+      cmd->attrList[n].attrData = (uint8 *)&zclApp_CurrentValues.Voltage[2];
+      n++;
+      cmd->attrList[n].attrID = ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT_PH_C;
+      cmd->attrList[n].dataType = ZCL_UINT16;
+      cmd->attrList[n].attrData = (uint8 *)&zclApp_CurrentValues.Current[2];
+      n++;
+      cmd->attrList[n].attrID = ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER_PH_C;
+      cmd->attrList[n].dataType = ZCL_INT16;
+      cmd->attrList[n].attrData = (uint8 *)&zclApp_CurrentValues.Power[2];
+      n++;
+      cmd->attrList[n].attrID = ATTRID_ELECTRICAL_MEASUREMENT_NEUTRAL_CURRENT;
+      cmd->attrList[n].dataType = ZCL_UINT16;
+      cmd->attrList[n].attrData = (uint8 *)&zclApp_CurrentValues.NeutralCurrent;
+      n++;
+    }
+  } else if (cluster == SE_METERING) {
+    cmd->attrList[n].attrID = ATTRID_SE_METERING_CURR_SUMM_DLVD;
+    zclApp_PutU48(e48[n], zclApp_CurrentValues.Energy[0]);
+    cmd->attrList[n].dataType = ZCL_UINT48;
+    cmd->attrList[n].attrData = e48[n];
+    n++;
+    cmd->attrList[n].attrID = ATTRID_SE_METERING_CURR_TIER1_SUMM_DLVD;
+    zclApp_PutU48(e48[n], zclApp_CurrentValues.Energy[1]);
+    cmd->attrList[n].dataType = ZCL_UINT48;
+    cmd->attrList[n].attrData = e48[n];
+    n++;
+    cmd->attrList[n].attrID = ATTRID_SE_METERING_CURR_TIER2_SUMM_DLVD;
+    zclApp_PutU48(e48[n], zclApp_CurrentValues.Energy[2]);
+    cmd->attrList[n].dataType = ZCL_UINT48;
+    cmd->attrList[n].attrData = e48[n];
+    n++;
+    cmd->attrList[n].attrID = ATTRID_SE_METERING_CURR_TIER3_SUMM_DLVD;
+    zclApp_PutU48(e48[n], zclApp_CurrentValues.Energy[3]);
+    cmd->attrList[n].dataType = ZCL_UINT48;
+    cmd->attrList[n].attrData = e48[n];
+    n++;
+    cmd->attrList[n].attrID = ATTRID_SE_METERING_CURR_TIER4_SUMM_DLVD;
+    zclApp_PutU48(e48[n], zclApp_CurrentValues.Energy[4]);
+    cmd->attrList[n].dataType = ZCL_UINT48;
+    cmd->attrList[n].attrData = e48[n];
+    n++;
+  } else if (cluster == TEMP) {
+    cmd->attrList[n].attrID = ATTRID_MS_TEMPERATURE_MEASURED_VALUE;
+    cmd->attrList[n].dataType = ZCL_INT16;
+    cmd->attrList[n].attrData = (uint8 *)&zclApp_Temperature;
+    n++;
+  }
+
+  if (n != 0) {
+    uint8 ep = (cluster == SE_METERING) ? SECOND_ENDPOINT : FIRST_ENDPOINT;
+
+    cmd->numAttr = n;
+    LREP("report cl=%X n=%d st=%d\r\n", cluster, n,
+         zcl_SendReportCmd(ep, &dst, cluster, cmd,
+                           ZCL_FRAME_SERVER_CLIENT_DIR, TRUE,
+                           bdb_getZCLFrameCounter()));
+  }
+}
+
+
+/* Publishes the values read by a meter driver into the ZCL attributes.
+ * Every field that is still a sentinel is skipped, so a partially read
+ * session does not overwrite the previous good value. */
+static void zclApp_PublishValues(const current_values_t *values, const char *tag)
+{
+  int16 temp;
+
+  /* unconditioned trace: proves whether publishing is reached at all and with
+   * which model (a wrong DeviceModel would route the poll to another driver
+   * and leave this code unused) */
+  LREP("%s: publish model=%d\r\n", tag, zclApp_Config.DeviceModel);
+
+  /* energy: Energy[0] (CurrSummDelivered) is always the sum of the four
+   * tariffs 1..4, the meter total is not used for the attribute */
+  if ((values->Energy[1] != SPODES_INVALID_ENERGY) ||
+      (values->Energy[2] != SPODES_INVALID_ENERGY) ||
+      (values->Energy[3] != SPODES_INVALID_ENERGY) ||
+      (values->Energy[4] != SPODES_INVALID_ENERGY)) {
+    uint8 i;
+
+    for (i = 1; i <= 4; i++) {
+      /* an unread tariff contributes 0 instead of the sentinel, otherwise
+       * the sum becomes a meaningless number */
+      zclApp_CurrentValues.Energy[i] =
+          (values->Energy[i] != SPODES_INVALID_ENERGY) ? values->Energy[i] : 0;
+    }
+    zclApp_CurrentValues.Energy[0] = zclApp_CurrentValues.Energy[1]
+                                   + zclApp_CurrentValues.Energy[2]
+                                   + zclApp_CurrentValues.Energy[3]
+                                   + zclApp_CurrentValues.Energy[4];
+    /* tier 5 is unused: keep it 0 (z-stack workaround) */
+    zclApp_CurrentValues.Energy[5] = 0;
+
+    LREP("%s: energy = %ld\r\n", tag, (long)zclApp_CurrentValues.Energy[0]);
+  }
+
+  /* voltage: phase A is always present, B/C only for a three-phase meter */
+  if (values->Voltage[0] != SPODES_INVALID_VALUE) {
+    zclApp_CurrentValues.Voltage[0] = values->Voltage[0];
+    LREP("%s: voltage A = %ld\r\n", tag, (long)zclApp_CurrentValues.Voltage[0]);
+  }
+  if (values->Voltage[1] != SPODES_INVALID_VALUE) {
+    zclApp_CurrentValues.Voltage[1] = values->Voltage[1];
+    LREP("%s: voltage B = %ld\r\n", tag, (long)zclApp_CurrentValues.Voltage[1]);
+  }
+  if (values->Voltage[2] != SPODES_INVALID_VALUE) {
+    zclApp_CurrentValues.Voltage[2] = values->Voltage[2];
+    LREP("%s: voltage C = %ld\r\n", tag, (long)zclApp_CurrentValues.Voltage[2]);
+  }
+
+  if (values->Current[0] != SPODES_INVALID_VALUE) {
+    zclApp_CurrentValues.Current[0] = values->Current[0];
+    LREP("%s: current A = %ld\r\n", tag, (long)zclApp_CurrentValues.Current[0]);
+  }
+  if (values->Current[1] != SPODES_INVALID_VALUE) {
+    zclApp_CurrentValues.Current[1] = values->Current[1];
+    LREP("%s: current B = %ld\r\n", tag, (long)zclApp_CurrentValues.Current[1]);
+  }
+  if (values->Current[2] != SPODES_INVALID_VALUE) {
+    zclApp_CurrentValues.Current[2] = values->Current[2];
+    LREP("%s: current C = %ld\r\n", tag, (long)zclApp_CurrentValues.Current[2]);
+  }
+  if (values->NeutralCurrent != SPODES_INVALID_VALUE) {
+    zclApp_CurrentValues.NeutralCurrent = values->NeutralCurrent;
+    LREP("%s: neutral current = %ld\r\n", tag, (long)zclApp_CurrentValues.NeutralCurrent);
+  }
+
+  if (values->Power[0] != SPODES_INVALID_POWER) {
+    zclApp_CurrentValues.Power[0] = values->Power[0];
+    LREP("%s: power A = %ld\r\n", tag, (long)zclApp_CurrentValues.Power[0]);
+  }
+  if (values->Power[1] != SPODES_INVALID_POWER) {
+    zclApp_CurrentValues.Power[1] = values->Power[1];
+    LREP("%s: power B = %ld\r\n", tag, (long)zclApp_CurrentValues.Power[1]);
+  }
+  if (values->Power[2] != SPODES_INVALID_POWER) {
+    zclApp_CurrentValues.Power[2] = values->Power[2];
+    LREP("%s: power C = %ld\r\n", tag, (long)zclApp_CurrentValues.Power[2]);
+  }
+
+  temp = readTemperature();
+  if (temp == 1) {
+    LREPMaster("ReadDS18B20 error\r\n");
+  } else {
+    zclApp_Temperature = temp;
+    LREP("ReadDS18B20 t=%d\r\n", zclApp_Temperature);
+  }
+
+  /* explicit reports to the coordinator, one command per cluster */
+  zclApp_SendCluster(ELECTRICAL);
+  zclApp_SendCluster(SE_METERING);
+  zclApp_SendCluster(TEMP);
+}
+
 static void zclApp_ReadMercurySpodes(void)
 {
   /* static: the SPODES session is split into many timer calls and every value
    * is stored on one call, so the buffer must survive between them. A local
    * variable lives on the stack and a fresh copy comes back uninitialised,
-   * which published the stack contents as energy/voltage. */
-  static current_values_t CurrentValues;
-  int16 temp;
-  uint8 i;
+   * which published the stack contents as energy/voltage.
+   * The buffer is shared with the Neva driver: only one session runs at a
+   * time and XDATA is exhausted, so two 44-byte copies do not fit. */
   static bool sessionStarted = FALSE;
 
   if (!sessionStarted) {
@@ -631,7 +960,7 @@ static void zclApp_ReadMercurySpodes(void)
   }
 
   /* one protocol step per call; TRUE means the session is finished */
-  if (!MercurySpodes_PollStep(&CurrentValues)) {
+  if (!MercurySpodes_PollStep(&zclApp_ReadValues)) {
     osal_stop_timerEx(zclApp_TaskID, APP_READ_SENSORS_EVT);
     osal_start_timerEx(zclApp_TaskID, APP_READ_SENSORS_EVT, SPODES_STEP_MS);
     return;
@@ -641,104 +970,58 @@ static void zclApp_ReadMercurySpodes(void)
 
   /* a failed session leaves every value invalid: retry sooner than the
      reporting period so a wrong address/baud rate is visible in the log */
-  if ((CurrentValues.Energy[1] == SPODES_INVALID_ENERGY) &&
-      (CurrentValues.Voltage[0] == SPODES_INVALID_VALUE) &&
-      (CurrentValues.Power[0] == SPODES_INVALID_POWER)) {
+  if ((zclApp_ReadValues.Energy[1] == SPODES_INVALID_ENERGY) &&
+      (zclApp_ReadValues.Voltage[0] == SPODES_INVALID_VALUE) &&
+      (zclApp_ReadValues.Power[0] == SPODES_INVALID_POWER)) {
     HalLedSet(HAL_LED_1, HAL_LED_MODE_OFF);
     osal_stop_timerEx(zclApp_TaskID, APP_READ_SENSORS_EVT);
     osal_start_timerEx(zclApp_TaskID, APP_READ_SENSORS_EVT, SPODES_RETRY_MS);
     return;
   }
 
-  /* energy: Energy[0] (CurrSummDelivered) is always the sum of the four
-   * tariffs 1..4, the meter total is not used for the attribute */
-  if ((CurrentValues.Energy[1] != SPODES_INVALID_ENERGY) ||
-      (CurrentValues.Energy[2] != SPODES_INVALID_ENERGY) ||
-      (CurrentValues.Energy[3] != SPODES_INVALID_ENERGY) ||
-      (CurrentValues.Energy[4] != SPODES_INVALID_ENERGY)) {
-    for (i = 1; i <= 4; i++) {
-      /* an unread tariff contributes 0 instead of SPODES_INVALID_ENERGY,
-       * otherwise the sum becomes a meaningless number */
-      zclApp_CurrentValues.Energy[i] =
-          (CurrentValues.Energy[i] != SPODES_INVALID_ENERGY) ? CurrentValues.Energy[i] : 0;
-    }
-    zclApp_CurrentValues.Energy[0] = zclApp_CurrentValues.Energy[1]
-                                   + zclApp_CurrentValues.Energy[2]
-                                   + zclApp_CurrentValues.Energy[3]
-                                   + zclApp_CurrentValues.Energy[4];
-    /* tier 5 is unused: keep it 0 (z-stack workaround) */
-    zclApp_CurrentValues.Energy[5] = 0;
+  zclApp_PublishValues(&zclApp_ReadValues, "SPODES");
 
-    LREP("SPODES: energy = %ld\r\n", (long)zclApp_CurrentValues.Energy[0]);
-    bdb_RepChangedAttrValue(SECOND_ENDPOINT, SE_METERING, ATTRID_SE_METERING_CURR_SUMM_DLVD);
-    bdb_RepChangedAttrValue(SECOND_ENDPOINT, SE_METERING, ATTRID_SE_METERING_CURR_TIER1_SUMM_DLVD);
-    bdb_RepChangedAttrValue(SECOND_ENDPOINT, SE_METERING, ATTRID_SE_METERING_CURR_TIER2_SUMM_DLVD);
-    bdb_RepChangedAttrValue(SECOND_ENDPOINT, SE_METERING, ATTRID_SE_METERING_CURR_TIER3_SUMM_DLVD);
-    bdb_RepChangedAttrValue(SECOND_ENDPOINT, SE_METERING, ATTRID_SE_METERING_CURR_TIER4_SUMM_DLVD);
+  HalLedSet(HAL_LED_1, HAL_LED_MODE_OFF);
+  osal_stop_timerEx(zclApp_TaskID, APP_READ_SENSORS_EVT);
+  osal_clear_event(zclApp_TaskID, APP_READ_SENSORS_EVT);
+}
+
+/* Neva MT 113 / MT 313: the session opens at 300 bps, switches the line to
+ * 9600 bps and then reads the objects one per step */
+static void zclApp_ReadNeva(void)
+{
+  /* static: the session is split into many timer calls (a whole poll takes
+   * 10-20 steps), so the values must survive between them.
+   * The buffer is shared with the SPODES driver, see above. */
+  static bool sessionStarted = FALSE;
+
+  if (!sessionStarted) {
+    sessionStarted = TRUE;
+    osal_stop_timerEx(zclApp_TaskID, APP_READ_SENSORS_EVT);
+    HalLedSet(HAL_LED_1, HAL_LED_MODE_FLASH);
+    LREPMaster("NEVA: poll started\r\n");
   }
 
-  /* voltage: phase A is always present, B/C only for a three-phase meter */
-  if (CurrentValues.Voltage[0] != SPODES_INVALID_VALUE) {
-    zclApp_CurrentValues.Voltage[0] = CurrentValues.Voltage[0];
-    LREP("SPODES: voltage A = %ld\r\n", (long)zclApp_CurrentValues.Voltage[0]);
-    bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE);
-  }
-  if (CurrentValues.Voltage[1] != SPODES_INVALID_VALUE) {
-    zclApp_CurrentValues.Voltage[1] = CurrentValues.Voltage[1];
-    LREP("SPODES: voltage B = %ld\r\n", (long)zclApp_CurrentValues.Voltage[1]);
-    bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE_PH_B);
-  }
-  if (CurrentValues.Voltage[2] != SPODES_INVALID_VALUE) {
-    zclApp_CurrentValues.Voltage[2] = CurrentValues.Voltage[2];
-    LREP("SPODES: voltage C = %ld\r\n", (long)zclApp_CurrentValues.Voltage[2]);
-    bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_RMS_VOLTAGE_PH_C);
+  if (!NevaMT_PollStep(&zclApp_ReadValues)) {
+    osal_stop_timerEx(zclApp_TaskID, APP_READ_SENSORS_EVT);
+    osal_start_timerEx(zclApp_TaskID, APP_READ_SENSORS_EVT, NevaMT_StepMs());
+    return;
   }
 
-  if (CurrentValues.Current[0] != SPODES_INVALID_VALUE) {
-    zclApp_CurrentValues.Current[0] = CurrentValues.Current[0];
-    LREP("SPODES: current A = %ld\r\n", (long)zclApp_CurrentValues.Current[0]);
-    bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT);
-  }
-  if (CurrentValues.Current[1] != SPODES_INVALID_VALUE) {
-    zclApp_CurrentValues.Current[1] = CurrentValues.Current[1];
-    LREP("SPODES: current B = %ld\r\n", (long)zclApp_CurrentValues.Current[1]);
-    bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT_PH_B);
-  }
-  if (CurrentValues.Current[2] != SPODES_INVALID_VALUE) {
-    zclApp_CurrentValues.Current[2] = CurrentValues.Current[2];
-    LREP("SPODES: current C = %ld\r\n", (long)zclApp_CurrentValues.Current[2]);
-    bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_RMS_CURRENT_PH_C);
-  }
-  if (CurrentValues.NeutralCurrent != SPODES_INVALID_VALUE) {
-    zclApp_CurrentValues.NeutralCurrent = CurrentValues.NeutralCurrent;
-    LREP("SPODES: neutral current = %ld\r\n", (long)zclApp_CurrentValues.NeutralCurrent);
-    bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_NEUTRAL_CURRENT);
+  sessionStarted = FALSE;
+
+  /* nothing was read: retry sooner than the reporting period, so a wrong
+   * model or a disconnected meter is visible in the log */
+  if ((zclApp_ReadValues.Energy[1] == NEVA_INVALID_ENERGY) &&
+      (zclApp_ReadValues.Voltage[0] == NEVA_INVALID_VALUE) &&
+      (zclApp_ReadValues.Power[0] == NEVA_INVALID_POWER)) {
+    HalLedSet(HAL_LED_1, HAL_LED_MODE_OFF);
+    osal_stop_timerEx(zclApp_TaskID, APP_READ_SENSORS_EVT);
+    osal_start_timerEx(zclApp_TaskID, APP_READ_SENSORS_EVT, SPODES_RETRY_MS);
+    return;
   }
 
-  if (CurrentValues.Power[0] != SPODES_INVALID_POWER) {
-    zclApp_CurrentValues.Power[0] = CurrentValues.Power[0];
-    LREP("SPODES: power A = %ld\r\n", (long)zclApp_CurrentValues.Power[0]);
-    bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER);
-  }
-  if (CurrentValues.Power[1] != SPODES_INVALID_POWER) {
-    zclApp_CurrentValues.Power[1] = CurrentValues.Power[1];
-    LREP("SPODES: power B = %ld\r\n", (long)zclApp_CurrentValues.Power[1]);
-    bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER_PH_B);
-  }
-  if (CurrentValues.Power[2] != SPODES_INVALID_POWER) {
-    zclApp_CurrentValues.Power[2] = CurrentValues.Power[2];
-    LREP("SPODES: power C = %ld\r\n", (long)zclApp_CurrentValues.Power[2]);
-    bdb_RepChangedAttrValue(FIRST_ENDPOINT, ELECTRICAL, ATTRID_ELECTRICAL_MEASUREMENT_ACTIVE_POWER_PH_C);
-  }
-
-  temp = readTemperature();
-  if (temp == 1) {
-    LREPMaster("ReadDS18B20 error\r\n");
-  } else {
-    zclApp_Temperature = temp;
-    LREP("ReadDS18B20 t=%d\r\n", zclApp_Temperature);
-    bdb_RepChangedAttrValue(FIRST_ENDPOINT, TEMP, ATTRID_MS_TEMPERATURE_MEASURED_VALUE);
-  }
+  zclApp_PublishValues(&zclApp_ReadValues, "NEVA");
 
   HalLedSet(HAL_LED_1, HAL_LED_MODE_OFF);
   osal_stop_timerEx(zclApp_TaskID, APP_READ_SENSORS_EVT);
@@ -746,7 +1029,7 @@ static void zclApp_ReadMercurySpodes(void)
 }
 
 static void zclApp_Report(void) 
-{ 
+{
   osal_start_reload_timer(zclApp_TaskID, APP_READ_SENSORS_EVT, 500); 
 }
 
@@ -815,10 +1098,28 @@ static void zclApp_SetDeviceModel(uint8 DeviceModel) {
     zclApp_Config.PowerDivisor   = 100;
     zclApp_Config.EnergyDivisor  = 1000;
     break;
+  case DEV_NEVA_1PH:
+    /* the MT 113 line carries voltage as 000230.51, current as 000000.26,
+     * power as an integer and energy with two decimals */
+    zclApp_Config.VoltageDivisor = 100;
+    zclApp_Config.CurrentDivisor = 100;
+    zclApp_Config.PowerDivisor   = 1;
+    zclApp_Config.EnergyDivisor  = 100;
+    break;
+  case DEV_NEVA_3PH:
+    /* the MT 313 line carries voltage as 0230.84 (0.01 V), current with
+     * three decimals (000.263 -> mA) and power with one decimal: 00060.3 is
+     * read as 603, so the divisor is 10 to publish 60.3 W */
+    zclApp_Config.VoltageDivisor = 100;
+    zclApp_Config.CurrentDivisor = 1000;
+    zclApp_Config.PowerDivisor   = 10;
+    zclApp_Config.EnergyDivisor  = 100;
+    break;
   default:
     break;
   }
   MercurySpodes_Reset();
+  NevaMT_Reset();
   zclApp_Config.VoltageMultiplier = 1;
   zclApp_Config.CurrentMultiplier = 1;
   zclApp_Config.PowerMultiplier   = 1;
