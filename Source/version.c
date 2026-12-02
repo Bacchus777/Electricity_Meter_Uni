@@ -7,8 +7,8 @@
     #endif
 
     #include "version.h"
-const uint8 zclApp_DateCode[] = { 16, '2', '8', '/', '1', '1', '/', '2', '0', '2', '6', ' ', '1', '3', ':', '2', '3' };
-const char zclApp_DateCodeNT[] = "28/11/2026 13:23";
+const uint8 zclApp_DateCode[] = { 16, '0', '2', '/', '1', '2', '/', '2', '0', '2', '6', ' ', '2', '1', ':', '2', '4' };
+const char zclApp_DateCodeNT[] = "02/12/2026 21:24";
 
     #ifdef __cplusplus
     }

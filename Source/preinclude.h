@@ -31,8 +31,8 @@
 #define OTA_CLIENT TRUE
 #define OTA_HA
 #define OTA_MANUFACTURER_ID                           0x0777
-#define OTA_TYPE_ID                                   0x1234
-//#define OTA_HDR_VERSION                               0x134FF39
+#define OTA_TYPE_ID                                   0x0001
+#define OTA_HDR_VERSION                               0x10000001 
 
 #define HAL_BUZZER FALSE
 #define HAL_KEY TRUE

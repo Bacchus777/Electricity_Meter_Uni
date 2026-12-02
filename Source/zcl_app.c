@@ -21,8 +21,6 @@
 
 #include "bdb.h"
 #include "bdb_interface.h"
-#include "BindingTable.h"
-#include "AddrMgr.h"
 
 #include "gp_interface.h"
 
@@ -91,6 +89,14 @@ void user_delay_ms(uint32_t period) { MicroWait(period * 1000); }
 /* delay before retrying a completely failed SPODES session */
 #define SPODES_RETRY_MS                  5000
 
+/* Mercury 200/206 answers in 60-95 ms (measured from log_mer_206), so the
+ * shared 500 ms tick wastes most of the poll time: six phases took 3 s while
+ * the meter needs about 80 ms per exchange. */
+#define MERCURY_1PH_STEP_MS              200
+/* tick used by the drives whose meter needs the long pause (Kaskad, Mercury
+ * 230 three-phase) */
+#define METER_DEFAULT_STEP_MS            500
+
 /*********************************************************************
  * LOCAL FUNCTIONS
  */
@@ -113,9 +119,6 @@ static void zclApp_ReadMercurySpodes(void);
 static void zclApp_ReadNeva(void);
 
 static void zclApp_PublishValues(const current_values_t *values, const char *tag);
-
-/* Creates the local bindings to the coordinator, a prerequisite of reporting */
-static void zclApp_EnsureBindings(void);
 
 /* Sends ZCL Report Attributes of one cluster to the coordinator directly */
 static void zclApp_SendCluster(uint16 cluster);
@@ -259,10 +262,6 @@ uint16 zclApp_event_loop(uint8 task_id, uint16 events) {
 
 static void zclApp_ReadMeter(void) 
 {
-  /* reporting needs a binding to the coordinator, create it once we are on a
-   * network (see zclApp_EnsureBindings) */
-  zclApp_EnsureBindings();
-
   switch (zclApp_Config.DeviceModel){
   case DEV_MERCURY_1PH:
     zclApp_ReadMercury_1ph();
@@ -290,65 +289,94 @@ static void zclApp_ReadMercury_1ph(void)
 {
   zclMercury_1ph_t const *mercury_1ph = &mercury_1ph_dev;
   static uint8 currentSensorsReadingPhase = 0;
+  static uint8 retry = 0;
   current_values_t CurrentValues;
   int16 temp;
 
   LREP("currentSensorsReadingPhase %d\r\n", currentSensorsReadingPhase);
     // FYI: split reading sensors into phases, so single call wouldn't block processor
     // for extensive ammount of time
-  switch (currentSensorsReadingPhase++) {
+    // The phase is assigned explicitly instead of post-incrementing it in the
+    // switch: a failed phase must be repeatable, otherwise the value is lost
+    // for the whole poll.
+  switch (currentSensorsReadingPhase) {
   case 0: // 
     HalLedSet(HAL_LED_1, HAL_LED_MODE_FLASH);
     (*mercury_1ph->RequestMeasure)(zclApp_Config.DeviceAddress, 0x63);
+    currentSensorsReadingPhase = 1;
     break;
   case 1:
     
     CurrentValues = (*mercury_1ph->ReadCurrentValues)(0);
     if (CurrentValues.Voltage[0] == METER_INVALID_RESPONSE) {
+      /* Mercury drops the first request after an idle period and answers the
+       * repeated one 60-95 ms later (see log_mer_206: two 0x2f and two 0x27
+       * requests were lost before the answer came). Repeat the request once
+       * instead of losing voltage/current/power for this poll. */
+      if (retry == 0) {
+        retry = 1;
+        LREPMaster("Invalid response from meter, retry\r\n");
+        currentSensorsReadingPhase = 0;
+        break;
+      }
+      retry = 0;
       LREPMaster("Invalid response from meter\r\n");
+      currentSensorsReadingPhase = 2;
       break;
     }
+    retry = 0;
     zclApp_CurrentValues = CurrentValues;
     zclApp_SendCluster(ELECTRICAL);
+    currentSensorsReadingPhase = 2;
     break;
   case 2:
     (*mercury_1ph->RequestMeasure)(zclApp_Config.DeviceAddress, 0x27);
+    currentSensorsReadingPhase = 3;
     break;
   case 3:
     CurrentValues = (*mercury_1ph->ReadEnergy)(0);
     if (CurrentValues.Energy[1] == METER_INVALID_RESPONSE) {
+      if (retry == 0) {
+        retry = 1;
+        LREPMaster("Invalid response from meter, retry\r\n");
+        currentSensorsReadingPhase = 2;
+        break;
+      }
+      retry = 0;
       LREPMaster("Invalid response from meter\r\n");
+      currentSensorsReadingPhase = 4;
       break;
     }
+    retry = 0;
     zclApp_CurrentValues.Energy[1] = CurrentValues.Energy[1];
     zclApp_CurrentValues.Energy[2] = CurrentValues.Energy[2];
     zclApp_CurrentValues.Energy[3] = CurrentValues.Energy[3];
     zclApp_CurrentValues.Energy[4] = CurrentValues.Energy[4];
     zclApp_CurrentValues.Energy[0] = CurrentValues.Energy[1] + CurrentValues.Energy[2] + CurrentValues.Energy[3] + CurrentValues.Energy[4];
     zclApp_SendCluster(SE_METERING);
+    currentSensorsReadingPhase = 4;
     break;
   case 4:
     temp = readTemperature();
     if (temp == 1) {
       LREPMaster("ReadDS18B20 error\r\n");
-      break;
     } else {
       zclApp_Temperature = temp;
       LREP("ReadDS18B20 t=%d\r\n", zclApp_Temperature);
+      zclApp_SendCluster(TEMP);
     }
-    zclApp_SendCluster(TEMP);
+    currentSensorsReadingPhase = 5;
     break;
   default:
     HalLedSet(HAL_LED_1, HAL_LED_MODE_OFF);
     osal_stop_timerEx(zclApp_TaskID, APP_READ_SENSORS_EVT);
     osal_clear_event(zclApp_TaskID, APP_READ_SENSORS_EVT);
     currentSensorsReadingPhase = 0;
+    retry = 0;
     break;
 
   }
-
 };
-
 
 static void zclApp_ReadMercury_3ph(void) 
 {
@@ -511,7 +539,7 @@ static void zclApp_ReadKaskad1MT(void)
   zclKaskad1MT_t const *kaskad = &kaskad_1mt_dev;
   static uint8 currentSensorsReadingPhase = 0;
   current_values_t CurrentValues;
-  uint8 protocolVersion;
+  uint8 protocolVersion; 
   uint16 energyCmd;
   uint8 i;
   int16 temp;
@@ -638,61 +666,6 @@ static void zclApp_ReadKaskad1MT(void)
  * shared: XDATA is exhausted and 44 bytes per driver do not fit. */
 static current_values_t zclApp_ReadValues;
 
-
-/* Reporting sends with addrMode = AddrNotPresent, i.e. the destination is
- * resolved through the LOCAL binding table. Without an entry nothing is
- * transmitted, and bdb_RepChangedAttrValue() silently returns ZSuccess: the
- * sniffer then shows no data frames at all.
- * The coordinator does not always create the binding (it may have bound
- * before the endpoint/cluster existed, or never bind at all), so the device
- * creates it itself once it is on a network.
- * bindAddEntry accepts only AddrGroup and Addr64Bit, so the coordinator's
- * IEEE address is looked up by its network address 0x0000. */
-static void zclApp_EnsureBindings(void)
-{
-  static bool done = FALSE;
-  zAddrType_t dst;
-  uint8 extAddr[Z_EXTADDR_LEN];
-  uint16 cluster;
-  uint8 i;
-
-  if (done) {
-    return;
-  }
-  if ((devState != DEV_END_DEVICE) && (devState != DEV_ROUTER) &&
-      (devState != DEV_ZB_COORD)) {
-    return;                            /* not on a network yet */
-  }
-
-  for (i = 0; i < 3; i++) {
-    switch (i) {
-    case 0:  cluster = ELECTRICAL;    break;
-    case 1:  cluster = SE_METERING;   break;
-    default: cluster = TEMP;          break;
-    }
-    /* EP1 owns ELECTRICAL and TEMP, EP2 owns SE_METERING */
-    {
-      uint8 ep = (cluster == SE_METERING) ? SECOND_ENDPOINT : FIRST_ENDPOINT;
-
-      if (bindFind(ep, cluster, 0) == NULL) {
-        if (!AddrMgrExtAddrLookup(0x0000, extAddr)) {
-          return;                      /* coordinator address unknown */
-        }
-        dst.addrMode = Addr64Bit;
-        osal_cpyExtAddr(dst.addr.extAddr, extAddr);
-        /* endpoint 1 is the coordinator's ZCL endpoint used by zigbee2mqtt */
-        if (bindAddEntry(ep, &dst, 1, 1, &cluster) == NULL) {
-          LREP("bind add failed ep=%d cl=%X\r\n", ep, cluster);
-        } else {
-          LREP("bind added ep=%d cl=%X\r\n", ep, cluster);
-        }
-      }
-    }
-  }
-
-  done = TRUE;
-  LREP("bindings=%d\r\n", bindNumOfEntries());
-}
 
 /* Writes a 48-bit value little-endian: the meter value is a uint32, the two
  * high bytes are zero. The staging buffer is required because
@@ -1030,7 +1003,16 @@ static void zclApp_ReadNeva(void)
 
 static void zclApp_Report(void) 
 {
-  osal_start_reload_timer(zclApp_TaskID, APP_READ_SENSORS_EVT, 500); 
+  /* The reload timer is the tick of the phase machines: it is started here
+   * for every reporting period and stopped by the driver when the poll ends.
+   * Mercury 200/206 answers in 60-95 ms, so its phases run four times faster;
+   * Kaskad and Mercury 230 keep the slower tick. SPODES and Neva stop this
+   * timer and drive their own steps. */
+  if (zclApp_Config.DeviceModel == DEV_MERCURY_1PH) {
+    osal_start_reload_timer(zclApp_TaskID, APP_READ_SENSORS_EVT, MERCURY_1PH_STEP_MS);
+  } else {
+    osal_start_reload_timer(zclApp_TaskID, APP_READ_SENSORS_EVT, METER_DEFAULT_STEP_MS);
+  }
 }
 
 static void zclApp_BasicResetCB(void) {
@@ -1104,7 +1086,7 @@ static void zclApp_SetDeviceModel(uint8 DeviceModel) {
     zclApp_Config.VoltageDivisor = 100;
     zclApp_Config.CurrentDivisor = 100;
     zclApp_Config.PowerDivisor   = 1;
-    zclApp_Config.EnergyDivisor  = 100;
+    zclApp_Config.EnergyDivisor  = 1000;
     break;
   case DEV_NEVA_3PH:
     /* the MT 313 line carries voltage as 0230.84 (0.01 V), current with
@@ -1136,6 +1118,13 @@ static void zclApp_SetDeviceModel(uint8 DeviceModel) {
    * meter drivers; keeping it at 0 avoids the z-stack endianness/report bug
    * that shows a leftover value for the unused tier 5 attribute */
   zclApp_CurrentValues.Energy[5] = 0;
+
+  /* Neva switches the line to 300 bps while it works, and its port is opened
+   * with different buffer sizes. Once the model is changed at runtime the
+   * shared UART would keep those settings, so the meter driver would transmit
+   * at the wrong speed and receive garbage. Re-apply the settings the other
+   * drivers expect. */
+  zclApp_InitMeterUart(HAL_UART_BR_9600);
 }
 
 #if defined (OTA_CLIENT) && (OTA_CLIENT == TRUE)

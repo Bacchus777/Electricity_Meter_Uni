@@ -342,7 +342,7 @@ st( \
   /* P1.1,2,3: reset, LCD CS, XNV CS. */\
   P1SEL &= ~0x0E; \
   P1 |= 0x0E; \
-  P1_1 = 0; \
+  P1_3 = 0; \
   P1DIR |= 0x0E; \
   \
   /* Give UART1 priority over Timer3. */\
@@ -351,7 +351,7 @@ st( \
   /* When SPI config is complete, enable it. */\
   U1CSR |= 0x40; \
   /* Release XNV reset. */\
-  P1_1 = 1; \
+  P1_3 = 1; \
 )
 
 /* ----------- Minimum safe bus voltage ---------- */
@@ -359,7 +359,8 @@ st( \
 // Vdd/3 / Internal Reference X ENOB --> (Vdd / 3) / 1.15 X 127
 #define VDD_2_0  74   // 2.0 V required to safely read/write internal flash.
 #define VDD_2_7  100  // 2.7 V required for the Numonyx device.
-#define VDD_MIN_RUN  (VDD_2_0+4)  // VDD_MIN_RUN = VDD_MIN_NV
+
+#define VDD_MIN_RUN   VDD_2_0
 #define VDD_MIN_NV   (VDD_2_0+4)  // 5% margin over minimum to survive a page erase and compaction.
 #define VDD_MIN_GOOD (VDD_2_0+8)  // 10% margin over minimum to survive a page erase and compaction.
 #define VDD_MIN_XNV  (VDD_2_7+5)  // 5% margin over minimum to survive a page erase and compaction.

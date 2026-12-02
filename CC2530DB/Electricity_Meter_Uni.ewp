@@ -8027,6 +8027,12 @@
         <file>
             <name>$PROJ_DIR$\..\Source\zcl_app_data.c</name>
         </file>
+        <file>
+            <name>$PROJ_DIR$\..\Source\zcl_ota.c</name>
+        </file>
+        <file>
+            <name>$PROJ_DIR$\..\Source\zcl_ota.h</name>
+        </file>
     </group>
     <group>
         <name>BDB</name>
@@ -8527,12 +8533,6 @@
         </file>
         <file>
             <name>$PROJ_DIR$\..\..\..\..\..\Components\stack\zcl\zcl_general.h</name>
-        </file>
-        <file>
-            <name>$PROJ_DIR$\..\..\..\..\..\Components\stack\zcl\zcl_ota.c</name>
-        </file>
-        <file>
-            <name>$PROJ_DIR$\..\..\..\..\..\Components\stack\zcl\zcl_ota.h</name>
         </file>
     </group>
     <group>

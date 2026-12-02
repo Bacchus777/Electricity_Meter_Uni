@@ -121,7 +121,6 @@ const definition = {
                 attribute: "currentTier1SummDelivered",
                 description: "Energy on tariff 1",
                 access: "STATE_GET",
-                scale: 1000,
                 precision: 3,
             }),
             energy({
@@ -131,7 +130,6 @@ const definition = {
                 attribute: "currentTier2SummDelivered",
                 description: "Energy on tariff 2",
                 access: "STATE_GET",
-                scale: 1000,
                 precision: 3,
             }),
             energy({
@@ -141,7 +139,6 @@ const definition = {
                 attribute: "currentTier3SummDelivered",
                 description: "Energy on tariff 3",
                 access: "STATE_GET",
-                scale: 1000,
                 precision: 3,
             }),
             energy({
@@ -151,7 +148,6 @@ const definition = {
                 attribute: "currentTier4SummDelivered",
                 description: "Energy on tariff 4",
                 access: "STATE_GET",
-                scale: 1000,
                 precision: 3,
             }),
             energy({
@@ -161,7 +157,6 @@ const definition = {
                 attribute: "currentSummDelivered",
                 description: "Energy on all tariffs",
                 access: "STATE_GET",
-                scale: 1000,
                 precision: 3,
             }),
             numeric({
